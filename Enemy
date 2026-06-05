@@ -1,0 +1,121 @@
+using UnityEngine;
+
+public class Enemy : MonoBehaviour
+{
+    [Header("Components")]
+    [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private Rigidbody2D rb;
+
+    [Header("Stats")]
+    [SerializeField] private float moveSpeed = 2f;
+    [SerializeField] private float damage = 1f;
+    [SerializeField] private float health = 5f;
+    [SerializeField] private int experienceToGive = 1;
+
+    [Header("Knockback")]
+    [SerializeField] private float pushTime = 0.2f;
+    private float pushCounter;
+
+    [Header("Effects")]
+    [SerializeField] private GameObject destroyEffect;
+
+    [Header("Boss Settings")]
+    [SerializeField] private bool isBoss;
+
+    private Vector3 direction;
+
+    private void FixedUpdate()
+    {
+        if (!PlayerController.Instance.gameObject.activeSelf)
+        {
+            rb.velocity = Vector2.zero;
+            return;
+        }
+
+        FacePlayer();
+        HandleKnockback();
+        MoveToPlayer();
+    }
+
+    private void FacePlayer()
+    {
+        spriteRenderer.flipX =
+            PlayerController.Instance.transform.position.x > transform.position.x;
+    }
+
+    private void HandleKnockback()
+    {
+        if (pushCounter <= 0) return;
+
+        pushCounter -= Time.deltaTime;
+
+        if (moveSpeed > 0)
+            moveSpeed = -moveSpeed;
+
+        if (pushCounter <= 0)
+            moveSpeed = Mathf.Abs(moveSpeed);
+    }
+
+    private void MoveToPlayer()
+    {
+        direction = (
+            PlayerController.Instance.transform.position - transform.position
+        ).normalized;
+
+        rb.velocity = direction * moveSpeed;
+    }
+
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        if (collision.gameObject.CompareTag("Player"))
+        {
+            PlayerController.Instance.TakeDamage(damage);
+        }
+    }
+
+    public void TakeDamage(float damageAmount)
+    {
+        health -= damageAmount;
+
+        if (DamageNumberController.Instance != null)
+        {
+            DamageNumberController.Instance.CreateNumber(
+                damageAmount,
+                transform.position
+            );
+        }
+
+        pushCounter = pushTime;
+
+        if (health <= 0)
+        {
+            Die();
+        }
+    }
+
+    private void Die()
+    {
+        if (destroyEffect != null)
+        {
+            Instantiate(
+                destroyEffect,
+                transform.position,
+                transform.rotation
+            );
+        }
+
+        PlayerController.Instance.GetExperience(experienceToGive);
+
+        if (isBoss)
+        {
+            Debug.Log("Boss Defeated!");
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.WinGame();
+            }
+        }
+
+        Destroy(gameObject);
+    }
+}
