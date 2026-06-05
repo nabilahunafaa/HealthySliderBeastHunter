@@ -1,0 +1,24 @@
+ public void UpdateHealthSlider()
+ {
+     if (PlayerController.Instance == null) return;
+
+     playerHealthSlider.maxValue = PlayerController.Instance.playerMaxHealth;
+     playerHealthSlider.value = PlayerController.Instance.playerHealth;
+
+     healthText.text =
+         $"{playerHealthSlider.value:0}/{playerHealthSlider.maxValue:0}";
+ }
+
+ public void UpdateExperienceSlider()
+ {
+     if (PlayerController.Instance == null) return;
+
+     playerExperienceSlider.maxValue =
+         PlayerController.Instance.expPerLevel;
+
+     playerExperienceSlider.value =
+         PlayerController.Instance.experience;
+
+     experienceText.text =
+         $"{playerExperienceSlider.value:0}/{playerExperienceSlider.maxValue:0}";
+ }
