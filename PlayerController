@@ -1,0 +1,269 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+public class PlayerController : MonoBehaviour
+{
+    public static PlayerController Instance;
+
+    [Header("Components")]
+    [SerializeField] private Rigidbody2D rb;
+    [SerializeField] private Animator animator;
+
+    [Header("Movement")]
+    [SerializeField] private float moveSpeed;
+    public Vector3 playerMoveDirection;
+
+    [Header("Health")]
+    public float playerMaxHealth;
+    public float playerHealth;
+
+    [Header("Level System")]
+    public int experience;
+    public int currentLevel = 1;
+    public int maxLevel = 10;
+    public int expPerLevel = 10;
+
+    [Header("Weapons")]
+    [SerializeField] private List<Weapon> inactiveWeapons;
+    public List<Weapon> activeWeapons;
+    [SerializeField] private List<Weapon> upgradeableWeapons;
+    public List<Weapon> maxLevelWeapons;
+
+    [Header("Damage Immunity")]
+    [SerializeField] private float immunityDuration = 1f;
+
+    private bool isImmune;
+    private float immunityTimer;
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+    }
+
+    private void Start()
+    {
+        playerHealth = playerMaxHealth;
+
+        UIController.Instance.UpdateHealthSlider();
+        UIController.Instance.UpdateExperienceSlider();
+
+        Weapon[] weapons = GetComponentsInChildren<Weapon>(true);
+
+        foreach (Weapon weapon in weapons)
+        {
+            if (weapon.gameObject.activeSelf)
+            {
+                if (!activeWeapons.Contains(weapon))
+                {
+                    activeWeapons.Add(weapon);
+                }
+            }
+            else
+            {
+                if (!inactiveWeapons.Contains(weapon))
+                {
+                    inactiveWeapons.Add(weapon);
+                }
+            }
+        }
+
+        EnemySpawner spawner = FindObjectOfType<EnemySpawner>();
+
+        if (spawner != null)
+        {
+            spawner.ChangeStage(currentLevel);
+        }
+    }
+
+    private void Update()
+    {
+        HandleMovementInput();
+        HandleImmunity();
+    }
+
+    private void FixedUpdate()
+    {
+        rb.velocity = playerMoveDirection * moveSpeed;
+    }
+
+    private void HandleMovementInput()
+    {
+        float inputX = Input.GetAxisRaw("Horizontal");
+        float inputY = Input.GetAxisRaw("Vertical");
+
+        playerMoveDirection = new Vector3(inputX, inputY).normalized;
+
+        bool isMoving = playerMoveDirection != Vector3.zero;
+
+        animator.SetBool("moving", isMoving);
+
+        if (isMoving && Time.timeScale != 0)
+        {
+            animator.SetFloat("moveX", inputX);
+            animator.SetFloat("moveY", inputY);
+        }
+    }
+
+    private void HandleImmunity()
+    {
+        if (!isImmune)
+            return;
+
+        immunityTimer -= Time.deltaTime;
+
+        if (immunityTimer <= 0)
+        {
+            isImmune = false;
+        }
+    }
+
+    public void TakeDamage(float damage)
+    {
+        if (isImmune)
+            return;
+
+        isImmune = true;
+        immunityTimer = immunityDuration;
+
+        playerHealth -= damage;
+
+        UIController.Instance.UpdateHealthSlider();
+
+        if (playerHealth <= 0)
+        {
+            gameObject.SetActive(false);
+            GameManager.Instance.LoseGame();
+        }
+    }
+
+    public void GetExperience(int experienceToGet)
+    {
+        if (currentLevel >= maxLevel)
+            return;
+
+        experience += experienceToGet;
+
+        UIController.Instance.UpdateExperienceSlider();
+
+        while (experience >= expPerLevel && currentLevel < maxLevel)
+        {
+            LevelUp();
+        }
+    }
+
+    public void LevelUp()
+    {
+        experience -= expPerLevel;
+        currentLevel++;
+
+        Debug.Log("LEVEL UP : " + currentLevel);
+
+        UIController.Instance.UpdateExperienceSlider();
+
+        PrepareUpgradeChoices();
+
+        UIController.Instance.LevelUpPanelOpen();
+
+        EnemySpawner spawner = FindObjectOfType<EnemySpawner>();
+
+        if (spawner != null)
+        {
+            spawner.ChangeStage(currentLevel);
+        }
+    }
+
+    private void PrepareUpgradeChoices()
+    {
+        Debug.Log("=== PREPARE UPGRADE CHOICES ===");
+
+        if (UIController.Instance == null)
+        {
+            Debug.LogError("UIController.Instance NULL!");
+            return;
+        }
+
+        if (UIController.Instance.levelUpButtons == null)
+        {
+            Debug.LogError("levelUpButtons NULL!");
+            return;
+        }
+
+        Debug.Log("Jumlah tombol: " + UIController.Instance.levelUpButtons.Length);
+
+        upgradeableWeapons.Clear();
+
+        if (activeWeapons != null)
+            upgradeableWeapons.AddRange(activeWeapons);
+
+        if (inactiveWeapons != null)
+            upgradeableWeapons.AddRange(inactiveWeapons);
+
+        Debug.Log("Jumlah upgradeableWeapons: " + upgradeableWeapons.Count);
+
+        for (int i = 0; i < UIController.Instance.levelUpButtons.Length; i++)
+        {
+            Debug.Log("Cek tombol index: " + i);
+
+            if (UIController.Instance.levelUpButtons[i] == null)
+            {
+                Debug.LogError("LevelUpButton index " + i + " NULL!");
+                continue;
+            }
+
+            Weapon weapon = upgradeableWeapons.ElementAtOrDefault(i);
+
+            if (weapon != null)
+            {
+                Debug.Log("Weapon ditemukan: " + weapon.name);
+
+                UIController.Instance.levelUpButtons[i].ActivateButton(weapon);
+                UIController.Instance.levelUpButtons[i].gameObject.SetActive(true);
+            }
+            else
+            {
+                Debug.Log("Weapon tidak ditemukan untuk index: " + i);
+
+                UIController.Instance.levelUpButtons[i].gameObject.SetActive(false);
+            }
+        }
+    }
+
+    public void ActivateWeapon(Weapon weapon)
+    {
+        weapon.gameObject.SetActive(true);
+
+        activeWeapons.Add(weapon);
+        inactiveWeapons.Remove(weapon);
+    }
+
+    public void IncreaseMaxHealth(int value)
+    {
+        playerMaxHealth += value;
+        playerHealth = playerMaxHealth;
+
+        UIController.Instance.UpdateHealthSlider();
+        UIController.Instance.LevelUpPanelClose();
+
+        AudioController.Instance.PlaySound(
+            AudioController.Instance.selectUpgrade
+        );
+    }
+
+    public void IncreaseMovementSpeed(float multiplier)
+    {
+        moveSpeed *= multiplier;
+
+        UIController.Instance.LevelUpPanelClose();
+
+        AudioController.Instance.PlaySound(
+            AudioController.Instance.selectUpgrade
+        );
+    }
+}
